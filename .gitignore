@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environments
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+
+# Secrets and auth
+hf_token.txt
+*token*
+*.pem
+*.key
+
+# Runtime caches and downloaded model/data artifacts
+.cache/
+cache/
+huggingface/
+outputs/
+logs/
+wandb/
+datasets/
+data/
+LIBERO/
+openvla-oft/
+
+# Generated media
+*.mp4
+*.gif
+*.avi
+*.mov
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+
