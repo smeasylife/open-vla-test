@@ -1,117 +1,136 @@
-# External Notebook Setup Notes
+# MLXP OpenVLA-OFT LIBERO Runbook
 
-This repo is meant to be safe to push to GitHub. It should contain only the demo scripts, Docker/build notes, and lightweight requirements. It should not contain Hugging Face tokens, model checkpoints, LIBERO datasets, generated videos, or cloned upstream repositories.
+이 repo는 MLXP/Kubeflow/Jupyter 런타임에서 OpenVLA-OFT의 공식 LIBERO eval script를 그대로 실행하기 위한 작업공간이다.
 
-## What Is Intentionally Missing
+중요한 원칙:
 
-The following paths are gitignored and must be created or downloaded in the target notebook/runtime:
+- 우리가 작성한 별도 rollout/demo script는 사용하지 않는다.
+- `openvla-oft/experiments/robot/libero/run_libero_eval.py`를 실행한다.
+- `openvla-oft/`와 `LIBERO/`는 Git submodule로 추적한다.
+- Hugging Face token, checkpoint cache, LIBERO datasets, rollout videos, logs는 Git에 넣지 않는다.
 
-- `.env`: optional local environment variable file copied from `.env.example`. Do not commit it.
-- `.cache/huggingface/` or another `HF_HOME`: Hugging Face cache where OpenVLA-OFT checkpoints are downloaded at runtime.
-- `outputs/`: generated videos and JSON logs, such as `demo.mp4` and `demo.json`.
-- `openvla-oft/`: upstream `moojink/openvla-oft` clone if working from this repo as a standalone GitHub repo.
-- `LIBERO/`: upstream `Lifelong-Robot-Learning/LIBERO` clone if working from this repo as a standalone GitHub repo.
-- `datasets/` or `data/`: optional downloaded LIBERO datasets/assets if a workflow requires them.
+## 1. Clone
 
-## Required Secrets
-
-Set the Hugging Face token in the notebook environment, not in a committed file:
-
-```bash
-export HF_TOKEN=<your-huggingface-token>
-```
-
-The token must have access to the selected checkpoint if the Hugging Face repo is private or gated.
-
-You can also copy `.env.example` to `.env`, fill in `HF_TOKEN`, and export it in a shell:
-
-```bash
-set -a
-source .env
-set +a
-```
-
-## Required Runtime Environment Variables
-
-Use these defaults for the first demo:
-
-```bash
-export HF_HOME=/workspace/.cache/huggingface
-export MUJOCO_GL=egl
-export OPENVLA_OFT_CKPT=moojink/openvla-7b-oft-finetuned-libero-spatial
-export LIBERO_TASK_SUITE=libero_spatial
-export OUTPUT_DIR=/workspace/outputs
-```
-
-Optional rollout controls:
-
-```bash
-export LIBERO_TASK_ID=0
-export LIBERO_EPISODE_IDX=0
-export LIBERO_MAX_STEPS=120
-```
-
-## External Notebook Clone Workflow
-
-Use this when not using the Docker image and instead cloning this repo into an MLXP/Kubeflow/Jupyter notebook.
+MLXP terminal에서 이 repo를 submodule 포함으로 clone한다.
 
 ```bash
 cd /workspace
-git clone <this-repo-url> openvla-oft-libero-demo
-
-git clone --depth=1 https://github.com/moojink/openvla-oft.git openvla-oft
-git clone --depth=1 https://github.com/Lifelong-Robot-Learning/LIBERO.git LIBERO
+git clone --recurse-submodules <this-repo-url> openvla-oft-libero
+cd /workspace/openvla-oft-libero
 ```
 
-Install dependencies from inside the upstream OpenVLA-OFT repo:
+이미 submodule 없이 clone했다면 다음을 실행한다.
 
 ```bash
-cd /workspace/openvla-oft
+git submodule update --init --recursive --depth 1
+```
+
+정상 상태 예시:
+
+```bash
+git submodule status
+```
+
+```text
+<commit> LIBERO
+<commit> openvla-oft
+```
+
+## 2. Runtime Variables
+
+Hugging Face token은 MLXP environment variable이나 shell에서만 설정한다. `.env`는 커밋하지 않는다.
+
+```bash
+export HF_TOKEN=<your-huggingface-token>
+export HF_HOME=/workspace/.cache/huggingface
+export MUJOCO_GL=egl
+```
+
+checkpoint가 private/gated이면 로그인한다.
+
+```bash
+huggingface-cli login --token "$HF_TOKEN"
+```
+
+## 3. Install
+
+가능하면 Python 3.10 환경에서 실행한다. OpenVLA-OFT 문서는 LIBERO 결과 기준 환경으로 Python 3.10.14, PyTorch 2.2.0, custom transformers fork를 언급한다.
+
+이 repo root에서 LIBERO를 editable install 한다.
+
+```bash
+cd /workspace/openvla-oft-libero
 python -m pip install --upgrade pip setuptools wheel
-python -m pip install -r /workspace/openvla-oft-libero-demo/requirements-openvla-no-torch.txt
-python -m pip install -e /workspace/LIBERO
-python -m pip install -e . --no-deps
+python -m pip install -e LIBERO
+```
+
+OpenVLA-OFT 공식 의존성과 LIBERO eval 의존성을 설치한다.
+
+```bash
+cd /workspace/openvla-oft-libero/openvla-oft
+python -m pip install -e .
 python -m pip install -r experiments/robot/libero/libero_requirements.txt
-python -m pip install -r /workspace/openvla-oft-libero-demo/requirements-demo.txt
 ```
 
-Copy or sync the demo scripts into the upstream OpenVLA-OFT repo because they import `experiments.robot.*` modules relative to that codebase:
+## 4. Run Official Eval
+
+LIBERO-Spatial checkpoint로 최소 trial을 실행한다.
 
 ```bash
-cp -r /workspace/openvla-oft-libero-demo/scripts /workspace/openvla-oft/
-chmod +x /workspace/openvla-oft/scripts/*.py /workspace/openvla-oft/scripts/run_libero_oft_demo.sh
+cd /workspace/openvla-oft-libero/openvla-oft
+
+python experiments/robot/libero/run_libero_eval.py \
+  --pretrained_checkpoint moojink/openvla-7b-oft-finetuned-libero-spatial \
+  --task_suite_name libero_spatial \
+  --num_trials_per_task 1 \
+  --use_wandb False
 ```
 
-Then run:
+다른 official checkpoint를 쓸 때는 checkpoint와 task suite를 함께 맞춘다.
+
+```text
+moojink/openvla-7b-oft-finetuned-libero-spatial -> libero_spatial
+moojink/openvla-7b-oft-finetuned-libero-object  -> libero_object
+moojink/openvla-7b-oft-finetuned-libero-goal    -> libero_goal
+moojink/openvla-7b-oft-finetuned-libero-10      -> libero_10
+```
+
+주의: `--num_trials_per_task 1`로 줄여도 선택한 task suite의 모든 task를 순회한다. 전체 실행 시간이 길 수 있다.
+
+## 5. Check Outputs
+
+공식 script는 rollout video를 다음 경로에 저장한다.
+
+```text
+/workspace/openvla-oft-libero/openvla-oft/rollouts/<DATE>/*.mp4
+```
+
+확인:
 
 ```bash
-cd /workspace/openvla-oft
-bash scripts/run_libero_oft_demo.sh
+find /workspace/openvla-oft-libero/openvla-oft/rollouts -name '*.mp4' -maxdepth 3
 ```
 
-Expected outputs:
+## 6. If It Fails
 
-```text
-/workspace/outputs/demo.mp4
-/workspace/outputs/demo.json
-```
+`ModuleNotFoundError: libero`가 나오면 repo root에서 `python -m pip install -e LIBERO`를 다시 실행한다.
 
-If model loading fails, the script attempts the LIBERO-only fallback and may produce:
+`ModuleNotFoundError`가 OpenVLA-OFT package에서 나오면 `openvla-oft/` 안에서 `python -m pip install -e .`를 다시 실행한다.
 
-```text
-/workspace/outputs/libero_env_random.mp4
-/workspace/outputs/libero_env_random.json
-```
+Hugging Face auth/download 오류가 나오면 `HF_TOKEN`, `HF_HOME`, `huggingface-cli login --token "$HF_TOKEN"` 상태를 확인한다.
 
-If rendering fails with EGL, OpenGL, or MuJoCo library errors in a non-Docker notebook, the runtime may be missing system packages such as `libegl1`, `libgl1`, `libglfw3`, `libglew-dev`, or `libosmesa6-dev`. In that case, use the Docker image path or install the matching system packages if the notebook allows root package installation.
+EGL/OpenGL/MuJoCo/robosuite render 오류가 나오면 MLXP image에 headless rendering system package가 필요할 수 있다. 필요한 패키지 예시는 `libegl1`, `libgl1`, `libglfw3`, `libglew-dev`, `libosmesa6-dev`, `ffmpeg`이다.
 
-## Do Not Commit
+GPU 메모리가 부족하면 더 작은 batch 옵션이 있는 문제가 아니라 7B checkpoint eval 자체가 무거운 것이다. OpenVLA-OFT README는 LIBERO sim benchmark inference에 약 16 GB VRAM을 요구한다고 적고 있다.
 
-Never commit:
+## 7. Do Not Commit
 
-- `HF_TOKEN` or any `.env` file with secrets.
-- Hugging Face cache directories.
-- Model checkpoint files.
-- LIBERO downloaded datasets.
-- Generated mp4/gif files.
-- The cloned upstream `openvla-oft/` or `LIBERO/` folders.
+절대 커밋하지 않는다:
+
+- `.env` 또는 `HF_TOKEN`
+- `.cache/`, `huggingface/`, model checkpoint files
+- `datasets/`, `data/`, LIBERO downloaded datasets
+- `rollouts/`, `outputs/`, `logs/`, `wandb/`
+- generated video files such as `*.mp4`, `*.gif`, `*.avi`, `*.mov`
+
+submodule commit을 업데이트해야 할 때만 `openvla-oft/` 또는 `LIBERO/`의 gitlink 변경을 parent repo에 커밋한다.

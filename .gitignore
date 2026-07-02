@@ -29,8 +29,6 @@ logs/
 wandb/
 datasets/
 data/
-LIBERO/
-openvla-oft/
 
 # Generated media
 *.mp4
@@ -42,4 +40,3 @@ openvla-oft/
 .DS_Store
 .idea/
 .vscode/
-
